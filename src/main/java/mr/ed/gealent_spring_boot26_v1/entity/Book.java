@@ -1,4 +1,4 @@
-package mr.ed.gealent_spring_boot26_v1.model;
+package mr.ed.gealent_spring_boot26_v1.entity;
 
 import jakarta.persistence.*;
 
@@ -16,16 +16,13 @@ public class Book {
     @Column(nullable = false)
     private Integer price;
 
-    public Book() {
-    }
-
     public Book(String name, Integer price) {
-        this.name = name;
-        this.price = price;
+        this.name   = name;
+        this.price  = price;
     }
 
     public Long getId() {
-        return id;
+        return this.id;
     }
 
     public void setId(Long id) {
@@ -33,7 +30,7 @@ public class Book {
     }
 
     public String getName() {
-        return name;
+        return this.name;
     }
 
     public void setName(String name) {
@@ -41,7 +38,7 @@ public class Book {
     }
 
     public Integer getPrice() {
-        return price;
+        return this.price;
     }
 
     public void setPrice(Integer price) {
