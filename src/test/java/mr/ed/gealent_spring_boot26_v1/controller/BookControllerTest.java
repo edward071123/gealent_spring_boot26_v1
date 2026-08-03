@@ -1,27 +1,46 @@
 package mr.ed.gealent_spring_boot26_v1.controller;
 
+import mr.ed.gealent_spring_boot26_v1.constant.ErrorMessages;
+import mr.ed.gealent_spring_boot26_v1.model.Book;
+import mr.ed.gealent_spring_boot26_v1.repository.BookRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static org.hamcrest.Matchers.hasItem;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@AutoConfigureMockMvc
-@SpringBootTest
+@WebMvcTest(BookController.class)
 class BookControllerTest {
 
-	// MockMvc 可以在測試中模擬 HTTP request，不需要真的啟動瀏覽器或外部 API 工具。
+	// MockMvc 可以測 controller，不需要真的啟動 HTTP server。
 	@Autowired
 	private MockMvc mockMvc;
 
+	// 用假的 BookRepository 取代真的資料庫操作，讓 controller 測試不用依賴資料庫。
+	@MockitoBean
+	private BookRepository repository;
+
 	@Test
 	void getBooksReturnsSeededBooks() throws Exception {
-		// 呼叫 GET /books，並檢查回傳狀態與 JSON 內容是否符合測試 seed 資料。
+		// 模擬 repository 回傳兩筆書籍資料。
+		when(repository.findAll()).thenReturn(List.of(
+				new Book("Test Book A", 100),
+				new Book("Test Book B", 200)
+		));
+
+		// 呼叫 GET /books，並檢查回傳狀態與 JSON 內容是否符合上面模擬的資料。
 		mockMvc.perform(get("/books"))
 			// 斷言 HTTP 狀態碼是 200 OK。
 			.andExpect(status().isOk())
@@ -31,6 +50,70 @@ class BookControllerTest {
 			// 斷言回傳的 JSON 陣列中，有 price = 100 / 200 的資料。
 			.andExpect(jsonPath("$[*].price", hasItem(100)))
 			.andExpect(jsonPath("$[*].price", hasItem(200)));
+	}
+
+	@Test
+	void createBookReturnsCreatedBook() throws Exception {
+		// 模擬 repository.save() 正常寫入，不需要真的連資料庫。
+		when(repository.save(any(Book.class))).thenReturn(new Book("Created Book", 300));
+
+		// 呼叫 POST /books，送出合法的新增書籍 JSON。
+		mockMvc.perform(post("/books")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "name": "Created Book",
+						  "price": 300
+						}
+						"""))
+			// 新增成功時 HTTP 狀態碼應該是 201 Created。
+			.andExpect(status().isCreated())
+			// 成功訊息統一從 ErrorMessages 取得，避免測試和程式訊息不同步。
+			.andExpect(jsonPath("$.message").value(ErrorMessages.CREATE_SUCCESS));
+	}
+
+	@Test
+	void createBookReturnsValidationMessages() throws Exception {
+		// 呼叫 POST /books，故意送出不合法資料：空書名與價格 0。
+		mockMvc.perform(post("/books")
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{
+						  "name": "",
+						  "price": 0
+						}
+						"""))
+			// request 格式正確，但欄位內容不合法，所以回 422。
+			.andExpect(status().isUnprocessableContent())
+			// 錯誤訊息由「大項目錯誤」加上欄位細項錯誤組成。
+			.andExpect(jsonPath("$.message").value(
+					ErrorMessages.getMessage(ErrorMessages.VALIDATION_FAILED)
+							+ ":" + ErrorMessages.getMessage(ErrorMessages.BOOK_NAME_REQUIRED)
+							+ "、" + ErrorMessages.getMessage(ErrorMessages.BOOK_PRICE_MIN)
+			));
+	}
+
+	@Test
+	void createBookReturnsBadRequestWhenDatabaseWriteFails() throws Exception {
+		// 模擬 repository.save() 發生資料庫 constraint 或寫入失敗。
+		when(repository.save(any(Book.class)))
+				.thenThrow(new DataIntegrityViolationException("database write failed"));
+
+		// request 本身合法，所以會進到 repository.save()，再觸發上面模擬的 DB 錯誤。
+		mockMvc.perform(post("/books")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "name": "Database Error Book",
+								  "price": 300
+								}
+								"""))
+				// DB 寫入失敗統一回 400。
+				.andExpect(status().isBadRequest())
+				// DB 錯誤訊息統一從 ErrorMessages 取得。
+				.andExpect(jsonPath("$.message").value(
+						ErrorMessages.getMessage(ErrorMessages.DATABASE_WRITE_FAILED)
+				));
 	}
 
 }
