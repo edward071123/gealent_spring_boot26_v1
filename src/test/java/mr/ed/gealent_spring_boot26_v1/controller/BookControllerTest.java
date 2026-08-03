@@ -1,7 +1,7 @@
 package mr.ed.gealent_spring_boot26_v1.controller;
 
-import mr.ed.gealent_spring_boot26_v1.constant.ErrorMessages;
-import mr.ed.gealent_spring_boot26_v1.model.Book;
+import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessages;
+import mr.ed.gealent_spring_boot26_v1.entity.Book;
 import mr.ed.gealent_spring_boot26_v1.repository.BookRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -68,8 +68,8 @@ class BookControllerTest {
 						"""))
 			// 新增成功時 HTTP 狀態碼應該是 201 Created。
 			.andExpect(status().isCreated())
-			// 成功訊息統一從 ErrorMessages 取得，避免測試和程式訊息不同步。
-			.andExpect(jsonPath("$.message").value(ErrorMessages.CREATE_SUCCESS));
+			// 成功訊息統一從 ResponseMessages 取得，避免測試和程式訊息不同步。
+			.andExpect(jsonPath("$.message").value(ResponseMessages.getMessage(ResponseMessages.CREATE_SUCCESS)));
 	}
 
 	@Test
@@ -85,12 +85,11 @@ class BookControllerTest {
 						"""))
 			// request 格式正確，但欄位內容不合法，所以回 422。
 			.andExpect(status().isUnprocessableContent())
-			// 錯誤訊息由「大項目錯誤」加上欄位細項錯誤組成。
-			.andExpect(jsonPath("$.message").value(
-					ErrorMessages.getMessage(ErrorMessages.VALIDATION_FAILED)
-							+ ":" + ErrorMessages.getMessage(ErrorMessages.BOOK_NAME_REQUIRED)
-							+ "、" + ErrorMessages.getMessage(ErrorMessages.BOOK_PRICE_MIN)
-			));
+			// message 放大項目錯誤。
+			.andExpect(jsonPath("$.message").value(ResponseMessages.getMessage(ResponseMessages.VALIDATION_FAILED)))
+			// errors 用欄位名稱當 key，所以不怕錯誤順序不同造成測試不穩。
+			.andExpect(jsonPath("$.errors.name").value(ResponseMessages.getMessage(ResponseMessages.BOOK_NAME_REQUIRED)))
+			.andExpect(jsonPath("$.errors.price").value(ResponseMessages.getMessage(ResponseMessages.BOOK_PRICE_MIN)));
 	}
 
 	@Test
@@ -110,9 +109,9 @@ class BookControllerTest {
 								"""))
 				// DB 寫入失敗統一回 400。
 				.andExpect(status().isBadRequest())
-				// DB 錯誤訊息統一從 ErrorMessages 取得。
+				// DB 錯誤訊息統一從 ResponseMessages 取得。
 				.andExpect(jsonPath("$.message").value(
-						ErrorMessages.getMessage(ErrorMessages.DATABASE_WRITE_FAILED)
+						ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED)
 				));
 	}
 
