@@ -28,6 +28,13 @@ public class BookController {
         return repository.findAll();
     }
 
+    // 依書名查詢書籍。
+    // 範例：GET /books/search?name=Java 入門
+    @GetMapping("/search")
+    public List<Book> getByName(@RequestParam String name) {
+        return repository.findByName(name);
+    }
+
     // 新增一本書籍
     // @Valid 會觸發 BookCreateRequest 上的驗證規則；驗證失敗會交給 GlobalExceptionHandler 統一回應。
     @PostMapping

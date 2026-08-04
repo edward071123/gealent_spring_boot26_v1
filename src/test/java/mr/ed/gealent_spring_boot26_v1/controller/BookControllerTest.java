@@ -54,6 +54,23 @@ class BookControllerTest {
 	}
 
 	@Test
+	void getBooksByNameReturnsMatchingBooks() throws Exception {
+		// 模擬依書名查詢，只回傳 name = Java 入門 的書籍。
+		when(repository.findByName("Java 入門")).thenReturn(List.of(
+				new Book("Java 入門", 500)
+		));
+
+		// 呼叫 GET /books/search?name=Java 入門，檢查是否真的走 repository.findByName(name)。
+		mockMvc.perform(get("/books/search")
+						.param("name", "Java 入門"))
+				// 查詢成功時 HTTP 狀態碼是 200 OK。
+				.andExpect(status().isOk())
+				// 斷言回傳的 JSON 陣列中，有符合書名與價格的資料。
+				.andExpect(jsonPath("$[*].name", hasItem("Java 入門")))
+				.andExpect(jsonPath("$[*].price", hasItem(500)));
+	}
+
+	@Test
 	void createBookReturnsCreatedBook() throws Exception {
 		// 模擬 repository.save() 正常寫入，不需要真的連資料庫。
 		when(repository.save(any(Book.class))).thenReturn(new Book("Created Book", 300));
