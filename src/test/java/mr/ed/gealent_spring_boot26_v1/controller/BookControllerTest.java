@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -112,6 +113,37 @@ class BookControllerTest {
 				// DB 錯誤訊息統一從 ResponseMessages 取得。
 				.andExpect(jsonPath("$.message").value(
 						ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED)
+				));
+	}
+
+	@Test
+	void booksReturnsMethodNotAllowedWhenHttpMethodIsNotSupported() throws Exception {
+		// /books 目前支援 GET 和 POST，故意使用 PUT 來模擬 HTTP method 用錯。
+		mockMvc.perform(put("/books")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+								  "name": "Updated Book",
+								  "price": 300
+								}
+								"""))
+				// API 路徑存在，但是 HTTP method 不支援，所以回 405。
+				.andExpect(status().isMethodNotAllowed())
+				// method 錯誤訊息統一從 ResponseMessages 取得。
+				.andExpect(jsonPath("$.message").value(
+						ResponseMessages.getMessage(ResponseMessages.METHOD_NOT_ALLOWED)
+				));
+	}
+
+	@Test
+	void returnsNotFoundWhenApiPathDoesNotExist() throws Exception {
+		// 故意呼叫不存在的 API 路徑，模擬 404。
+		mockMvc.perform(get("/bookssss"))
+				// 找不到 API 路徑，所以回 404。
+				.andExpect(status().isNotFound())
+				// 404 訊息統一從 ResponseMessages 取得。
+				.andExpect(jsonPath("$.message").value(
+						ResponseMessages.getMessage(ResponseMessages.NOT_FOUND)
 				));
 	}
 
