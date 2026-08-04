@@ -20,6 +20,12 @@ public final class ResponseMessages {
     // 20000 區間：資料庫寫入相關錯誤。
     public static final String DATABASE_WRITE_FAILED    = "20000";
 
+    // 30000 區間：HTTP request 相關錯誤。
+    public static final String HTTP_REQUEST_FAILED      = "30000";
+    public static final String METHOD_NOT_ALLOWED       = "30001"; // HTTP method 不支援。
+    public static final String NOT_FOUND                = "30002"; // API 路徑不存在。
+    
+
     private static final Map<String, String> ZH_TW_MESSAGES = createZhTwMessages();
 
     private static Map<String, String> createZhTwMessages() {
@@ -32,6 +38,9 @@ public final class ResponseMessages {
         messages.put(BOOK_PRICE_REQUIRED,   "價格必填");
         messages.put(BOOK_PRICE_MIN,        "價格必須大於等於 1");
         messages.put(DATABASE_WRITE_FAILED, "資料寫入失敗");
+        messages.put(HTTP_REQUEST_FAILED,   "HTTP 其他相關的錯誤");
+        messages.put(METHOD_NOT_ALLOWED,    "HTTP 方法不支援");
+        messages.put(NOT_FOUND,             "找不到 API");
         return messages;
     }
 

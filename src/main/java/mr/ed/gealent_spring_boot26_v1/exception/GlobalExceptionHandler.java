@@ -9,6 +9,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 import java.util.TreeMap;
@@ -47,6 +50,33 @@ public class GlobalExceptionHandler {
     public ApiResponse handleDataIntegrityViolationException(DataIntegrityViolationException exception) {
         // DB 錯誤訊息統一從 ResponseMessages 取得。
         return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED));
+    }
+
+    // 處理 API 路徑不存在，例如使用者呼叫 /bookssss。
+    @ExceptionHandler({
+            NoHandlerFoundException.class,
+            NoResourceFoundException.class
+    })
+    // 找不到對應 API，所以回 404。
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ApiResponse handleNotFoundException(Exception exception) {
+        return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.NOT_FOUND));
+    }
+
+    // 處理 HTTP method 不支援，例如 API 只支援 GET / POST，但使用者送 PUT / DELETE。
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    // API 路徑存在，但是 HTTP method 用錯，所以回 405。
+    @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
+    public ApiResponse handleHttpRequestMethodNotSupportedException(
+            HttpRequestMethodNotSupportedException exception) {
+        return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.METHOD_NOT_ALLOWED));
+    }
+
+    // 其他 HTTP 相關之錯誤
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResponse handleException(Exception exception) {
+        return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.HTTP_REQUEST_FAILED));
     }
 
 }
