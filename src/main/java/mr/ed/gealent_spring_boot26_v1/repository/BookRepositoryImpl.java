@@ -2,10 +2,10 @@ package mr.ed.gealent_spring_boot26_v1.repository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessages;
 import mr.ed.gealent_spring_boot26_v1.entity.Book;
-import org.springframework.dao.DataAccessException;
+import mr.ed.gealent_spring_boot26_v1.exception.ResourceNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.orm.jpa.EntityManagerFactoryUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
@@ -13,6 +13,9 @@ import org.springframework.transaction.support.DefaultTransactionDefinition;
 
 import java.util.ArrayList;
 import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 // BookRepository 的手寫實作類別。
 // Controller 注入的是 BookRepository interface，Spring 會找到這個 @Repository 實作類別放進去。
@@ -28,6 +31,8 @@ public class BookRepositoryImpl implements BookRepository {
     // 這裡用它示範開 transaction、commit、rollback 的完整流程。
     private final PlatformTransactionManager transactionManager;
 
+    private static final Logger logger = LoggerFactory.getLogger(BookRepositoryImpl.class);
+
     public BookRepositoryImpl(PlatformTransactionManager transactionManager) {
         this.transactionManager = transactionManager;
     }
@@ -40,59 +45,100 @@ public class BookRepositoryImpl implements BookRepository {
                 .createNativeQuery("SELECT * FROM books", Book.class)
                 .getResultList();
 
-        // 再把每一筆 Object 明確轉成 Book。
+        return convertToBooks(queryResults);
+    }
+
+    @Override
+    public List<Book> findByName(String name) {
+        // 使用原生 SQL 依書名查詢 books 資料表。
+        // ? 是參數位置，setParameter(1, name) 會把第一個 ? 換成 name 的值。
+        List<?> queryResults = entityManager
+                .createNativeQuery("SELECT * FROM books WHERE name = ?", Book.class)
+                .setParameter(1, name)
+                .getResultList();
+
+        return convertToBooks(queryResults);
+    }
+
+    @Override
+    public Book findById(Long id) {
+        // 用主鍵 id 查詢 Book。
+        // EntityManager.find(類別, 主鍵值) 是 JPA 依主鍵查詢資料的基本寫法。
+        return entityManager.find(Book.class, id);
+    }
+
+    @Override
+    public Book create(Book book) {
+        // 1. 開 transaction：後面的資料庫操作會在這個 transaction 裡執行。
+        TransactionStatus status = transactionManager.getTransaction(new DefaultTransactionDefinition());
+
+        try {
+            // 2. 新增 Book。這個版本目前只做新增，不處理更新。
+            entityManager.persist(book);
+
+            // 3. 成功 commit：確認資料庫操作正式生效。
+            transactionManager.commit(status);
+            return book;
+        } catch (RuntimeException exception) {
+            // 4. 失敗 rollback：只要 create 過程出錯，就把這次 transaction 做過的資料庫操作取消。
+            transactionManager.rollback(status);
+
+            // 5. 統一丟資料寫入失敗，讓 GlobalExceptionHandler 判斷資料庫細項錯誤。
+            throw new DataIntegrityViolationException(
+                    ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED),
+                    exception
+            );
+        }
+    }
+
+    @Override
+    public Book update(Long id, Book book) {
+        // 1. 開 transaction：後面的資料庫操作會在這個 transaction 裡執行。
+        TransactionStatus status = transactionManager.getTransaction(new DefaultTransactionDefinition());
+
+        try {
+            // 2. 先用 id 查出資料庫裡原本的 Book。
+            Book existingBook = entityManager.find(Book.class, id);
+
+            if (existingBook == null) {
+                throw new ResourceNotFoundException("book", ResponseMessages.BOOK_NOT_FOUND);
+            }
+
+            // 3. 只修改允許被更新的欄位。
+            existingBook.setName(book.getName());
+            existingBook.setPrice(book.getPrice());
+
+            // 4. 成功 commit：JPA 會把 managed entity 的變更同步成 update SQL。
+            transactionManager.commit(status);
+            return existingBook;
+        } catch (ResourceNotFoundException exception) {
+            // 5. 失敗 rollback：只要 update 過程出錯，就把這次 transaction 做過的資料庫操作取消。
+            transactionManager.rollback(status);
+
+            // 查不到資料不是資料庫寫入失敗，所以原樣丟出去，讓 GlobalExceptionHandler 回 404。
+            throw exception;
+        } catch (RuntimeException exception) {
+            // 5. 失敗 rollback：只要 update 過程出錯，就把這次 transaction 做過的資料庫操作取消。
+            transactionManager.rollback(status);
+            logger.error("更新書籍資料寫入失敗", exception);
+
+            // 6. 統一丟資料寫入失敗，讓 GlobalExceptionHandler 判斷資料庫細項錯誤。
+            throw new DataIntegrityViolationException(
+                    ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED),
+                    exception
+            );
+        }
+    }
+
+    // createNativeQuery 的結果型別是 List<?>，這裡統一把每一筆資料轉成 Book。
+    private List<Book> convertToBooks(List<?> queryResults) {
         List<Book> books = new ArrayList<>();
+
         for (Object result : queryResults) {
             books.add((Book) result);
         }
 
         return books;
-    }
-
-    @Override
-    public Book save(Book book) {
-        // 1. 開 transaction：後面的資料庫操作會在這個 transaction 裡執行。
-        TransactionStatus status = transactionManager.getTransaction(new DefaultTransactionDefinition());
-
-        try {
-            // 2. 呼叫真正的 save：新增或更新 Book。
-            Book savedBook = doSave(book);
-
-            // 3. 成功 commit：確認資料庫操作正式生效。
-            transactionManager.commit(status);
-            return savedBook;
-        } catch (RuntimeException exception) {
-            // 4. 失敗 rollback：只要 save 過程出錯，就把這次 transaction 做過的資料庫操作取消。
-            if (!status.isCompleted()) {
-                transactionManager.rollback(status);
-            }
-
-            // 5. 把底層 JPA / Hibernate 錯誤轉成 Spring 的 DataAccessException，方便 GlobalExceptionHandler 統一處理。
-            throw convertToSpringException(exception);
-        }
-    }
-
-    private Book doSave(Book book) {
-        // id 是 null 代表新資料，用 persist 做 insert。
-        if (book.getId() == null) {
-            entityManager.persist(book);
-            return book;
-        }
-
-        // id 不是 null 代表可能是既有資料，用 merge 做 update。
-        return entityManager.merge(book);
-    }
-
-    private DataAccessException convertToSpringException(RuntimeException exception) {
-        // Spring 提供的工具方法：把 JPA 常見錯誤轉成 Spring 的 DataAccessException。
-        DataAccessException springException = EntityManagerFactoryUtils.convertJpaAccessExceptionIfPossible(exception);
-
-        if (springException != null) {
-            return springException;
-        }
-
-        // 如果 Spring 無法判斷是哪一種 JPA 錯誤，這裡給一個資料寫入失敗的通用錯誤。
-        return new DataIntegrityViolationException("資料寫入失敗", exception);
     }
 
 }

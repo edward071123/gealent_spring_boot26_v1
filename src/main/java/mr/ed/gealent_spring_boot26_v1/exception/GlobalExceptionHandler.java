@@ -43,13 +43,54 @@ public class GlobalExceptionHandler {
     }
 
     // 處理資料庫 constraint 或寫入失敗，這類已進到資料層的錯誤回傳 400。
-    // 例如 repository.save(book) 時違反資料庫限制，Spring 可能會丟 DataIntegrityViolationException。
+    // 例如 repository.create(book) 時違反資料庫限制，Spring 可能會丟 DataIntegrityViolationException。
     @ExceptionHandler(DataIntegrityViolationException.class)
     // 這類錯誤代表資料無法寫入資料庫，所以回 400。
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiResponse handleDataIntegrityViolationException(DataIntegrityViolationException exception) {
-        // DB 錯誤訊息統一從 ResponseMessages 取得。
-        return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED));
+        // message 放大項目錯誤，errors 放資料庫回傳的細項錯誤。
+        Map<String, String> errors = new TreeMap<>();
+        String detailCode = getDatabaseErrorCode(exception);
+        errors.put("database", ResponseMessages.getMessage(detailCode));
+
+        String message = ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED);
+        return new ApiResponse(message, errors);
+    }
+
+    private String getDatabaseErrorCode(DataIntegrityViolationException exception) {
+        String databaseMessage = exception.getMostSpecificCause().getMessage();
+
+        if (databaseMessage == null) {
+            return ResponseMessages.DATABASE_CONSTRAINT_FAILED;
+        }
+
+        String lowerMessage = databaseMessage.toLowerCase();
+
+        if (lowerMessage.contains("duplicate") || lowerMessage.contains("unique")) {
+            return ResponseMessages.DATABASE_DUPLICATE_KEY;
+        }
+
+        if (lowerMessage.contains("foreign key")) {
+            return ResponseMessages.DATABASE_FOREIGN_KEY_FAILED;
+        }
+
+        if (lowerMessage.contains("cannot be null") || lowerMessage.contains("not null")) {
+            return ResponseMessages.DATABASE_NOT_NULL_FAILED;
+        }
+
+        return ResponseMessages.DATABASE_CONSTRAINT_FAILED;
+    }
+
+    // 處理查不到指定資料，例如 GET /books/999 或 PUT /books/999。
+    @ExceptionHandler(ResourceNotFoundException.class)
+    // API 路徑存在，但是 request 指定的資料不存在，所以這裡依專案規則回 400。
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResponse handleResourceNotFoundException(ResourceNotFoundException exception) {
+        Map<String, String> errors = new TreeMap<>();
+        errors.put(exception.getErrorKey(), ResponseMessages.getMessage(exception.getMessageCode()));
+
+        String message = ResponseMessages.getMessage(ResponseMessages.RESOURCE_NOT_FOUND);
+        return new ApiResponse(message, errors);
     }
 
     // 處理 API 路徑不存在，例如使用者呼叫 /bookssss。

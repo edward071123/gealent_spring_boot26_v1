@@ -8,6 +8,12 @@ public interface BookRepository {
 
     List<Book> findAll();
 
-    Book save(Book book);
+    List<Book> findByName(String name);
+
+    Book findById(Long id);
+
+    Book create(Book book);
+
+    Book update(Long id, Book book);
 
 }
