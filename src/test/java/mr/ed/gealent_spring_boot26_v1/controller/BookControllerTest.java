@@ -1,7 +1,7 @@
 package mr.ed.gealent_spring_boot26_v1.controller;
 
-import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessages;
-import mr.ed.gealent_spring_boot26_v1.exception.GlobalExceptionHandler;
+import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessageConstant;
+import mr.ed.gealent_spring_boot26_v1.exception.GlobalException;
 import mr.ed.gealent_spring_boot26_v1.repository.BookRepositoryTest;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +14,7 @@ import org.springframework.validation.beanvalidation.LocalValidatorFactoryBean;
 import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -34,8 +35,8 @@ class BookControllerTest {
 		BookController controller = new BookController(new BookRepositoryTest());
 
 		mockMvc = MockMvcBuilders.standaloneSetup(controller)
-				// 加入全域例外處理器，測試才會吃到 GlobalExceptionHandler 的統一錯誤回應。
-				.setControllerAdvice(new GlobalExceptionHandler())
+				// 加入全域例外處理器，測試才會吃到 GlobalException 的統一錯誤回應。
+				.setControllerAdvice(new GlobalException())
 				.setValidator(validator)
 				.build();
 	}
@@ -46,12 +47,18 @@ class BookControllerTest {
 		mockMvc.perform(get("/books"))
 			// 斷言 HTTP 狀態碼是 200 OK。
 			.andExpect(status().isOk())
+			// GET 統一 response 格式：message、errors、data。
+			.andExpect(jsonPath("$.message").value(""))
+			.andExpect(jsonPath("$.errors").value(anEmptyMap()))
 			// 斷言回傳的 JSON 陣列中，有 name = Test Book A / Test Book B 的資料。
-			.andExpect(jsonPath("$[*].name", hasItem("Test Book A")))
-			.andExpect(jsonPath("$[*].name", hasItem("Test Book B")))
+			.andExpect(jsonPath("$.data[*].name", hasItem("Test Book A")))
+			.andExpect(jsonPath("$.data[*].name", hasItem("Test Book B")))
 			// 斷言回傳的 JSON 陣列中，有 price = 100 / 200 的資料。
-			.andExpect(jsonPath("$[*].price", hasItem(100)))
-			.andExpect(jsonPath("$[*].price", hasItem(200)));
+			.andExpect(jsonPath("$.data[*].price", hasItem(100)))
+			.andExpect(jsonPath("$.data[*].price", hasItem(200)))
+			// status、deletedAt 是資料庫內部欄位，不可以回給前端。
+			.andExpect(jsonPath("$.data[0].status").doesNotExist())
+			.andExpect(jsonPath("$.data[0].deletedAt").doesNotExist());
 	}
 
 	@Test
@@ -60,10 +67,14 @@ class BookControllerTest {
 		mockMvc.perform(get("/books/1"))
 				// 查詢成功時 HTTP 狀態碼是 200 OK。
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.message").value(""))
+				.andExpect(jsonPath("$.errors").value(anEmptyMap()))
 				// 斷言回傳的單一物件內容。
-				.andExpect(jsonPath("$.id").value(1))
-				.andExpect(jsonPath("$.name").value("Test Book A"))
-				.andExpect(jsonPath("$.price").value(100));
+				.andExpect(jsonPath("$.data.id").value(1))
+				.andExpect(jsonPath("$.data.name").value("Test Book A"))
+				.andExpect(jsonPath("$.data.price").value(100))
+				.andExpect(jsonPath("$.data.status").doesNotExist())
+				.andExpect(jsonPath("$.data.deletedAt").doesNotExist());
 	}
 
 	@Test
@@ -72,7 +83,9 @@ class BookControllerTest {
 		// Controller 會把 get by id 的查不到改成空物件 {}。
 		mockMvc.perform(get("/books/999"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$").value(anEmptyMap()));
+				.andExpect(jsonPath("$.message").value(""))
+				.andExpect(jsonPath("$.errors").value(anEmptyMap()))
+				.andExpect(jsonPath("$.data").value(anEmptyMap()));
 	}
 
 	@Test
@@ -82,9 +95,13 @@ class BookControllerTest {
 						.param("name", "Java 入門"))
 				// 查詢成功時 HTTP 狀態碼是 200 OK。
 				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.message").value(""))
+				.andExpect(jsonPath("$.errors").value(anEmptyMap()))
 				// 斷言回傳的 JSON 陣列中，有符合書名與價格的資料。
-				.andExpect(jsonPath("$[*].name", hasItem("Java 入門")))
-				.andExpect(jsonPath("$[*].price", hasItem(500)));
+				.andExpect(jsonPath("$.data[*].name", hasItem("Java 入門")))
+				.andExpect(jsonPath("$.data[*].price", hasItem(500)))
+				.andExpect(jsonPath("$.data[0].status").doesNotExist())
+				.andExpect(jsonPath("$.data[0].deletedAt").doesNotExist());
 	}
 
 	@Test
@@ -100,8 +117,8 @@ class BookControllerTest {
 						"""))
 			// 新增成功時 HTTP 狀態碼應該是 201 Created。
 			.andExpect(status().isCreated())
-			// 成功訊息統一從 ResponseMessages 取得，避免測試和程式訊息不同步。
-			.andExpect(jsonPath("$.message").value(ResponseMessages.getMessage(ResponseMessages.CREATE_SUCCESS)))
+			// 成功訊息統一從 ResponseMessageConstant 取得，避免測試和程式訊息不同步。
+			.andExpect(jsonPath("$.message").value(ResponseMessageConstant.getMessage(ResponseMessageConstant.CREATE_SUCCESS)))
 			// 新增成功不回 data，只保留空 errors。
 			.andExpect(jsonPath("$.errors").value(anEmptyMap()))
 			.andExpect(jsonPath("$.data").doesNotExist());
@@ -121,10 +138,10 @@ class BookControllerTest {
 			// request 格式正確，但欄位內容不合法，所以回 422。
 			.andExpect(status().isUnprocessableContent())
 			// message 放大項目錯誤。
-			.andExpect(jsonPath("$.message").value(ResponseMessages.getMessage(ResponseMessages.VALIDATION_FAILED)))
+			.andExpect(jsonPath("$.message").value(ResponseMessageConstant.getMessage(ResponseMessageConstant.VALIDATION_FAILED)))
 			// errors 用欄位名稱當 key，所以不怕錯誤順序不同造成測試不穩。
-			.andExpect(jsonPath("$.errors.name").value(ResponseMessages.getMessage(ResponseMessages.BOOK_NAME_REQUIRED)))
-			.andExpect(jsonPath("$.errors.price").value(ResponseMessages.getMessage(ResponseMessages.BOOK_PRICE_MIN)));
+			.andExpect(jsonPath("$.errors.name").value(ResponseMessageConstant.getMessage(ResponseMessageConstant.BOOK_NAME_REQUIRED)))
+			.andExpect(jsonPath("$.errors.price").value(ResponseMessageConstant.getMessage(ResponseMessageConstant.BOOK_PRICE_MIN)));
 	}
 
 	@Test
@@ -141,13 +158,13 @@ class BookControllerTest {
 								"""))
 				// DB 寫入失敗統一回 400。
 				.andExpect(status().isBadRequest())
-				// DB 錯誤訊息統一從 ResponseMessages 取得。
+				// DB 錯誤訊息統一從 ResponseMessageConstant 取得。
 				.andExpect(jsonPath("$.message").value(
-						ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED)
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.DATABASE_WRITE_FAILED)
 				))
 				// errors 放資料庫細項錯誤，duplicate key 對應 DATABASE_DUPLICATE_KEY。
 				.andExpect(jsonPath("$.errors.database").value(
-						ResponseMessages.getMessage(ResponseMessages.DATABASE_DUPLICATE_KEY)
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.DATABASE_DUPLICATE_KEY)
 				));
 	}
 
@@ -164,9 +181,9 @@ class BookControllerTest {
 								"""))
 				// 修改成功時 HTTP 狀態碼是 200 OK。
 				.andExpect(status().isOk())
-				// 成功訊息統一從 ResponseMessages 取得。
+				// 成功訊息統一從 ResponseMessageConstant 取得。
 				.andExpect(jsonPath("$.message").value(
-						ResponseMessages.getMessage(ResponseMessages.UPDATE_SUCCESS)
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.UPDATE_SUCCESS)
 				))
 				// 修改成功不回 data，只保留空 errors。
 				.andExpect(jsonPath("$.errors").value(anEmptyMap()))
@@ -176,7 +193,7 @@ class BookControllerTest {
 	@Test
 	void updateBookReturnsBadRequestWhenBookDoesNotExist() throws Exception {
 		// 呼叫 PUT /books/999，BookRepositoryTest 會丟查不到資料的例外。
-		// update 查不到資料時，GlobalExceptionHandler 會回 400 與書籍細項錯誤。
+		// update 查不到資料時，GlobalException 會回 400 與書籍細項錯誤。
 		mockMvc.perform(put("/books/999")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
@@ -187,12 +204,42 @@ class BookControllerTest {
 								"""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").value(
-						ResponseMessages.getMessage(ResponseMessages.RESOURCE_NOT_FOUND)
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.RESOURCE_NOT_FOUND)
 				))
 				.andExpect(jsonPath("$.errors.book").value(
-						ResponseMessages.getMessage(ResponseMessages.BOOK_NOT_FOUND)
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.BOOK_NOT_FOUND)
 				))
 				// 修改失敗不是 GET 查詢回應，所以不回 data。
+				.andExpect(jsonPath("$.data").doesNotExist());
+	}
+
+	@Test
+	void deleteBookReturnsDeletedMessage() throws Exception {
+		// 呼叫 DELETE /books/1，BookRepositoryTest 會模擬軟刪除成功。
+		mockMvc.perform(delete("/books/1"))
+				// 刪除成功時 HTTP 狀態碼是 200 OK。
+				.andExpect(status().isOk())
+				// 成功訊息統一從 ResponseMessageConstant 取得。
+				.andExpect(jsonPath("$.message").value(
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.DELETE_SUCCESS)
+				))
+				// 刪除成功不回 data，只保留空 errors。
+				.andExpect(jsonPath("$.errors").value(anEmptyMap()))
+				.andExpect(jsonPath("$.data").doesNotExist());
+	}
+
+	@Test
+	void deleteBookReturnsBadRequestWhenBookDoesNotExist() throws Exception {
+		// 呼叫 DELETE /books/999，BookRepositoryTest 會丟查不到資料的例外。
+		// delete 查不到資料時，GlobalException 會回 400 與書籍細項錯誤。
+		mockMvc.perform(delete("/books/999"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message").value(
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.RESOURCE_NOT_FOUND)
+				))
+				.andExpect(jsonPath("$.errors.book").value(
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.BOOK_NOT_FOUND)
+				))
 				.andExpect(jsonPath("$.data").doesNotExist());
 	}
 
@@ -209,9 +256,9 @@ class BookControllerTest {
 								"""))
 				// API 路徑存在，但是 HTTP method 不支援，所以回 405。
 				.andExpect(status().isMethodNotAllowed())
-				// method 錯誤訊息統一從 ResponseMessages 取得。
+				// method 錯誤訊息統一從 ResponseMessageConstant 取得。
 				.andExpect(jsonPath("$.message").value(
-						ResponseMessages.getMessage(ResponseMessages.METHOD_NOT_ALLOWED)
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.METHOD_NOT_ALLOWED)
 				))
 				.andExpect(jsonPath("$.errors").value(anEmptyMap()));
 	}
@@ -222,9 +269,9 @@ class BookControllerTest {
 		mockMvc.perform(get("/bookssss"))
 				// 找不到 API 路徑，所以回 404。
 				.andExpect(status().isNotFound())
-				// 404 訊息統一從 ResponseMessages 取得。
+				// 404 訊息統一從 ResponseMessageConstant 取得。
 				.andExpect(jsonPath("$.message").value(
-						ResponseMessages.getMessage(ResponseMessages.NOT_FOUND)
+						ResponseMessageConstant.getMessage(ResponseMessageConstant.NOT_FOUND)
 				))
 				.andExpect(jsonPath("$.errors").value(anEmptyMap()));
 	}

@@ -1,6 +1,6 @@
 package mr.ed.gealent_spring_boot26_v1.exception;
 
-import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessages;
+import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessageConstant;
 import mr.ed.gealent_spring_boot26_v1.response.ApiResponse;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -18,28 +18,28 @@ import java.util.TreeMap;
 
 // 統一處理 controller 層拋出的例外，讓 API 錯誤回應格式一致。
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalException {
 
     // 處理 @Valid 驗證失敗，把欄位錯誤訊息合併成統一的 message。
     // 例如 BookCreateRequest 的 name 或 price 不合法時，Spring 會丟 MethodArgumentNotValidException。
     @ExceptionHandler(MethodArgumentNotValidException.class)
     // request 格式正確，但是欄位內容不符合規則，所以回 422。
     @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
-    public ApiResponse handleValidationException(MethodArgumentNotValidException exception) {
+    public ApiResponse<Void> handleValidationException(MethodArgumentNotValidException exception) {
         // key 放欄位名稱，例如 name / price；value 放該欄位的錯誤訊息。
         Map<String, String> errors = new TreeMap<>();
 
         // getFieldErrors() 會取出所有欄位驗證錯誤。
         for (FieldError error : exception.getBindingResult().getFieldErrors()) {
             String fieldName = error.getField();
-            String errorMessage = ResponseMessages.getMessage(error.getDefaultMessage());
+            String errorMessage = ResponseMessageConstant.getMessage(error.getDefaultMessage());
 
             errors.put(fieldName, errorMessage);
         }
 
         // message 放大項目錯誤，errors 放各欄位細項錯誤。
-        String message = ResponseMessages.getMessage(ResponseMessages.VALIDATION_FAILED);
-        return new ApiResponse(message, errors);
+        String message = ResponseMessageConstant.getMessage(ResponseMessageConstant.VALIDATION_FAILED);
+        return new ApiResponse<Void>(message, errors);
     }
 
     // 處理資料庫 constraint 或寫入失敗，這類已進到資料層的錯誤回傳 400。
@@ -47,50 +47,50 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     // 這類錯誤代表資料無法寫入資料庫，所以回 400。
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiResponse handleDataIntegrityViolationException(DataIntegrityViolationException exception) {
+    public ApiResponse<Void> handleDataIntegrityViolationException(DataIntegrityViolationException exception) {
         // message 放大項目錯誤，errors 放資料庫回傳的細項錯誤。
         Map<String, String> errors = new TreeMap<>();
         String detailCode = getDatabaseErrorCode(exception);
-        errors.put("database", ResponseMessages.getMessage(detailCode));
+        errors.put("database", ResponseMessageConstant.getMessage(detailCode));
 
-        String message = ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED);
-        return new ApiResponse(message, errors);
+        String message = ResponseMessageConstant.getMessage(ResponseMessageConstant.DATABASE_WRITE_FAILED);
+        return new ApiResponse<Void>(message, errors);
     }
 
     private String getDatabaseErrorCode(DataIntegrityViolationException exception) {
         String databaseMessage = exception.getMostSpecificCause().getMessage();
 
         if (databaseMessage == null) {
-            return ResponseMessages.DATABASE_CONSTRAINT_FAILED;
+            return ResponseMessageConstant.DATABASE_CONSTRAINT_FAILED;
         }
 
         String lowerMessage = databaseMessage.toLowerCase();
 
         if (lowerMessage.contains("duplicate") || lowerMessage.contains("unique")) {
-            return ResponseMessages.DATABASE_DUPLICATE_KEY;
+            return ResponseMessageConstant.DATABASE_DUPLICATE_KEY;
         }
 
         if (lowerMessage.contains("foreign key")) {
-            return ResponseMessages.DATABASE_FOREIGN_KEY_FAILED;
+            return ResponseMessageConstant.DATABASE_FOREIGN_KEY_FAILED;
         }
 
         if (lowerMessage.contains("cannot be null") || lowerMessage.contains("not null")) {
-            return ResponseMessages.DATABASE_NOT_NULL_FAILED;
+            return ResponseMessageConstant.DATABASE_NOT_NULL_FAILED;
         }
 
-        return ResponseMessages.DATABASE_CONSTRAINT_FAILED;
+        return ResponseMessageConstant.DATABASE_CONSTRAINT_FAILED;
     }
 
     // 處理查不到指定資料，例如 GET /books/999 或 PUT /books/999。
     @ExceptionHandler(ResourceNotFoundException.class)
     // API 路徑存在，但是 request 指定的資料不存在，所以這裡依專案規則回 400。
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiResponse handleResourceNotFoundException(ResourceNotFoundException exception) {
+    public ApiResponse<Void> handleResourceNotFoundException(ResourceNotFoundException exception) {
         Map<String, String> errors = new TreeMap<>();
-        errors.put(exception.getErrorKey(), ResponseMessages.getMessage(exception.getMessageCode()));
+        errors.put(exception.getErrorKey(), ResponseMessageConstant.getMessage(exception.getMessageCode()));
 
-        String message = ResponseMessages.getMessage(ResponseMessages.RESOURCE_NOT_FOUND);
-        return new ApiResponse(message, errors);
+        String message = ResponseMessageConstant.getMessage(ResponseMessageConstant.RESOURCE_NOT_FOUND);
+        return new ApiResponse<Void>(message, errors);
     }
 
     // 處理 API 路徑不存在，例如使用者呼叫 /bookssss。
@@ -100,24 +100,24 @@ public class GlobalExceptionHandler {
     })
     // 找不到對應 API，所以回 404。
     @ResponseStatus(HttpStatus.NOT_FOUND)
-    public ApiResponse handleNotFoundException(Exception exception) {
-        return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.NOT_FOUND));
+    public ApiResponse<Void> handleNotFoundException(Exception exception) {
+        return new ApiResponse<Void>(ResponseMessageConstant.getMessage(ResponseMessageConstant.NOT_FOUND));
     }
 
     // 處理 HTTP method 不支援，例如 API 只支援 GET / POST，但使用者送 PUT / DELETE。
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     // API 路徑存在，但是 HTTP method 用錯，所以回 405。
     @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
-    public ApiResponse handleHttpRequestMethodNotSupportedException(
+    public ApiResponse<Void> handleHttpRequestMethodNotSupportedException(
             HttpRequestMethodNotSupportedException exception) {
-        return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.METHOD_NOT_ALLOWED));
+        return new ApiResponse<Void>(ResponseMessageConstant.getMessage(ResponseMessageConstant.METHOD_NOT_ALLOWED));
     }
 
     // 其他 HTTP 相關之錯誤
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ApiResponse handleException(Exception exception) {
-        return new ApiResponse(ResponseMessages.getMessage(ResponseMessages.HTTP_REQUEST_FAILED));
+    public ApiResponse<Void> handleException(Exception exception) {
+        return new ApiResponse<Void>(ResponseMessageConstant.getMessage(ResponseMessageConstant.HTTP_REQUEST_FAILED));
     }
 
 }

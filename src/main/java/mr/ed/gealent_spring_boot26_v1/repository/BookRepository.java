@@ -16,4 +16,6 @@ public interface BookRepository {
 
     Book update(Long id, Book book);
 
+    void delete(Long id);
+
 }

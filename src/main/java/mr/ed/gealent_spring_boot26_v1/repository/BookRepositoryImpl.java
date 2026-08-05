@@ -2,7 +2,8 @@ package mr.ed.gealent_spring_boot26_v1.repository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessages;
+import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessageConstant;
+import mr.ed.gealent_spring_boot26_v1.constant.StatusConstant;
 import mr.ed.gealent_spring_boot26_v1.entity.Book;
 import mr.ed.gealent_spring_boot26_v1.exception.ResourceNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -16,6 +17,8 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.time.LocalDateTime;
 
 // BookRepository 的手寫實作類別。
 // Controller 注入的是 BookRepository interface，Spring 會找到這個 @Repository 實作類別放進去。
@@ -42,7 +45,8 @@ public class BookRepositoryImpl implements BookRepository {
         // 使用原生 SQL 查詢 books 資料表。
         // createNativeQuery 的回傳型別比較模糊，所以先用 List<?> 接住。
         List<?> queryResults = entityManager
-                .createNativeQuery("SELECT * FROM books", Book.class)
+                .createNativeQuery("SELECT * FROM books WHERE status = ?", Book.class)
+                .setParameter(1, StatusConstant.ON)
                 .getResultList();
 
         return convertToBooks(queryResults);
@@ -53,8 +57,9 @@ public class BookRepositoryImpl implements BookRepository {
         // 使用原生 SQL 依書名查詢 books 資料表。
         // ? 是參數位置，setParameter(1, name) 會把第一個 ? 換成 name 的值。
         List<?> queryResults = entityManager
-                .createNativeQuery("SELECT * FROM books WHERE name = ?", Book.class)
-                .setParameter(1, name)
+                .createNativeQuery("SELECT * FROM books WHERE status = ? AND name = ?", Book.class)
+                .setParameter(1, StatusConstant.ON)
+                .setParameter(2, name)
                 .getResultList();
 
         return convertToBooks(queryResults);
@@ -64,7 +69,13 @@ public class BookRepositoryImpl implements BookRepository {
     public Book findById(Long id) {
         // 用主鍵 id 查詢 Book。
         // EntityManager.find(類別, 主鍵值) 是 JPA 依主鍵查詢資料的基本寫法。
-        return entityManager.find(Book.class, id);
+        Book book = entityManager.find(Book.class, id);
+
+        if (isNotExists(book)) {
+            return null;
+        }
+
+        return book;
     }
 
     @Override
@@ -82,10 +93,11 @@ public class BookRepositoryImpl implements BookRepository {
         } catch (RuntimeException exception) {
             // 4. 失敗 rollback：只要 create 過程出錯，就把這次 transaction 做過的資料庫操作取消。
             transactionManager.rollback(status);
+            logger.error("BOOK_CREATE_DATABASE_WRITE_FAILED", exception);
 
-            // 5. 統一丟資料寫入失敗，讓 GlobalExceptionHandler 判斷資料庫細項錯誤。
+            // 5. 統一丟資料寫入失敗，讓 GlobalException 判斷資料庫細項錯誤。
             throw new DataIntegrityViolationException(
-                    ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED),
+                    ResponseMessageConstant.getMessage(ResponseMessageConstant.DATABASE_WRITE_FAILED),
                     exception
             );
         }
@@ -100,8 +112,8 @@ public class BookRepositoryImpl implements BookRepository {
             // 2. 先用 id 查出資料庫裡原本的 Book。
             Book existingBook = entityManager.find(Book.class, id);
 
-            if (existingBook == null) {
-                throw new ResourceNotFoundException("book", ResponseMessages.BOOK_NOT_FOUND);
+            if (isNotExists(existingBook)) {
+                throw new ResourceNotFoundException("book", ResponseMessageConstant.BOOK_NOT_FOUND);
             }
 
             // 3. 只修改允許被更新的欄位。
@@ -115,19 +127,77 @@ public class BookRepositoryImpl implements BookRepository {
             // 5. 失敗 rollback：只要 update 過程出錯，就把這次 transaction 做過的資料庫操作取消。
             transactionManager.rollback(status);
 
-            // 查不到資料不是資料庫寫入失敗，所以原樣丟出去，讓 GlobalExceptionHandler 回 404。
+            // 6. 查不到資料時 rollback，並原樣丟出去給 GlobalException 回 400。
             throw exception;
         } catch (RuntimeException exception) {
             // 5. 失敗 rollback：只要 update 過程出錯，就把這次 transaction 做過的資料庫操作取消。
             transactionManager.rollback(status);
-            logger.error("更新書籍資料寫入失敗", exception);
+            logger.error("BOOK_UPDATE_DATABASE_WRITE_FAILED", exception);
 
-            // 6. 統一丟資料寫入失敗，讓 GlobalExceptionHandler 判斷資料庫細項錯誤。
+            // 6. 統一丟資料寫入失敗，讓 GlobalException 判斷資料庫細項錯誤。
             throw new DataIntegrityViolationException(
-                    ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED),
+                    ResponseMessageConstant.getMessage(ResponseMessageConstant.DATABASE_WRITE_FAILED),
                     exception
             );
         }
+    }
+
+    @Override
+    public void delete(Long id) {
+        // 1. 開 transaction：後面的資料庫操作會在這個 transaction 裡執行。
+        TransactionStatus status = transactionManager.getTransaction(new DefaultTransactionDefinition());
+
+        try {
+            // 2. 先查出要刪除的 Book。
+            Book existingBook = entityManager.find(Book.class, id);
+
+            if (isNotExists(existingBook)) {
+                throw new ResourceNotFoundException("book", ResponseMessageConstant.BOOK_NOT_FOUND);
+            }
+
+            // 3. 軟刪除：不刪資料列，只把狀態改成刪除，並記錄刪除時間。
+            existingBook.setStatus(StatusConstant.OFF);
+            existingBook.setDeletedAt(LocalDateTime.now());
+
+            // 4. 成功 commit：JPA 會把 managed entity 的變更同步成 update SQL。
+            transactionManager.commit(status);
+        } catch (ResourceNotFoundException exception) {
+            // 5. 查不到資料時 rollback，並原樣丟出去給 GlobalException 回 400。
+            transactionManager.rollback(status);
+            throw exception;
+        } catch (RuntimeException exception) {
+            // 5. 其他資料庫錯誤 rollback。
+            transactionManager.rollback(status);
+            logger.error("BOOK_DELETE_DATABASE_WRITE_FAILED", exception);
+
+            // 6. 統一丟資料寫入失敗，讓 GlobalException 判斷資料庫細項錯誤。
+            throw new DataIntegrityViolationException(
+                    ResponseMessageConstant.getMessage(ResponseMessageConstant.DATABASE_WRITE_FAILED),
+                    exception
+            );
+        }
+    }
+
+    // 判斷這本書是否「不能再操作」。
+    // 會回傳 true 的情況：
+    // 1. book == null：資料庫查不到這筆書籍資料。
+    // 2. book.getStatus() == null：資料狀態不完整，無法判斷是不是正常資料。
+    // 3. book.getStatus() != StatusConstant.ON：資料不是啟用狀態，通常代表已被軟刪除。
+    // 以上情況都視為找不到可操作的書籍。
+    private boolean isNotExists(Book book) {
+        if (book == null) {
+            return true;
+        }
+
+        if (book.getStatus() == null) {
+            return true;
+        }
+
+        if (book.getStatus() != StatusConstant.ON) {
+            return true;
+        }
+
+        return false;
     }
 
     // createNativeQuery 的結果型別是 List<?>，這裡統一把每一筆資料轉成 Book。

@@ -1,6 +1,6 @@
 package mr.ed.gealent_spring_boot26_v1.repository;
 
-import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessages;
+import mr.ed.gealent_spring_boot26_v1.constant.ResponseMessageConstant;
 import mr.ed.gealent_spring_boot26_v1.entity.Book;
 import mr.ed.gealent_spring_boot26_v1.exception.ResourceNotFoundException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,14 +34,14 @@ public class BookRepositoryTest implements BookRepository {
             return createBook(1L, "Test Book A", 100);
         }
 
-        throw new ResourceNotFoundException("book", ResponseMessages.BOOK_NOT_FOUND);
+        return null;
     }
 
     @Override
     public Book create(Book book) {
         if ("Database Error Book".equals(book.getName())) {
             throw new DataIntegrityViolationException(
-                    ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED),
+                    ResponseMessageConstant.getMessage(ResponseMessageConstant.DATABASE_WRITE_FAILED),
                     new RuntimeException("duplicate key")
             );
         }
@@ -52,11 +52,18 @@ public class BookRepositoryTest implements BookRepository {
     @Override
     public Book update(Long id, Book book) {
         if (id == 999L) {
-            throw new ResourceNotFoundException("book", ResponseMessages.BOOK_NOT_FOUND);
+            throw new ResourceNotFoundException("book", ResponseMessageConstant.BOOK_NOT_FOUND);
         }
 
         book.setId(id);
         return book;
+    }
+
+    @Override
+    public void delete(Long id) {
+        if (id == 999L) {
+            throw new ResourceNotFoundException("book", ResponseMessageConstant.BOOK_NOT_FOUND);
+        }
     }
 
     private Book createBook(Long id, String name, Integer price) {
