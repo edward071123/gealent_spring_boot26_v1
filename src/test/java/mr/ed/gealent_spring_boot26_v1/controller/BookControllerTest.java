@@ -114,7 +114,10 @@ class BookControllerTest {
 	void createBookReturnsBadRequestWhenDatabaseWriteFails() throws Exception {
 		// 模擬 repository.save() 發生資料庫 constraint 或寫入失敗。
 		when(repository.save(any(Book.class)))
-				.thenThrow(new DataIntegrityViolationException("database write failed"));
+				.thenThrow(new DataIntegrityViolationException(
+						ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED),
+						new RuntimeException("duplicate key")
+				));
 
 		// request 本身合法，所以會進到 repository.save()，再觸發上面模擬的 DB 錯誤。
 		mockMvc.perform(post("/books")
@@ -130,6 +133,10 @@ class BookControllerTest {
 				// DB 錯誤訊息統一從 ResponseMessages 取得。
 				.andExpect(jsonPath("$.message").value(
 						ResponseMessages.getMessage(ResponseMessages.DATABASE_WRITE_FAILED)
+				))
+				// errors 放資料庫細項錯誤，duplicate key 對應 DATABASE_DUPLICATE_KEY。
+				.andExpect(jsonPath("$.errors.database").value(
+						ResponseMessages.getMessage(ResponseMessages.DATABASE_DUPLICATE_KEY)
 				));
 	}
 

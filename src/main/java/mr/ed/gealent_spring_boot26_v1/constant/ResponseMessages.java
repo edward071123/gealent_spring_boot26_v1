@@ -7,40 +7,48 @@ import java.util.Map;
 public final class ResponseMessages {
 
     // 00000 區間：成功訊息。
-    public static final String CREATE_SUCCESS           = "00000";
-    public static final String UPDATE_SUCCESS           = "00001";
-    public static final String DELETE_SUCCESS           = "00002";
+    public static final String CREATE_SUCCESS              = "00000";
+    public static final String UPDATE_SUCCESS              = "00001";
+    public static final String DELETE_SUCCESS              = "00002";
 
     // 10000 區間：request validation 相關錯誤。錯誤碼用數字字串，因為 validation annotation 的 message 只能放 String。
-    public static final String VALIDATION_FAILED        = "10000"; // validation 大項目錯誤。
-    public static final String BOOK_NAME_REQUIRED       = "10001"; // 書名未填。
-    public static final String BOOK_PRICE_REQUIRED      = "10002"; // 價格未填。
-    public static final String BOOK_PRICE_MIN           = "10003"; // 價格小於允許的最小值。
+    public static final String VALIDATION_FAILED           = "10000"; // validation 大項目錯誤。
+    public static final String BOOK_NAME_REQUIRED          = "10001"; // 書名未填。
+    public static final String BOOK_PRICE_REQUIRED         = "10002"; // 價格未填。
+    public static final String BOOK_PRICE_MIN              = "10003"; // 價格小於允許的最小值。
 
     // 20000 區間：資料庫寫入相關錯誤。
-    public static final String DATABASE_WRITE_FAILED    = "20000";
+    public static final String DATABASE_WRITE_FAILED       = "20000"; // 資料庫寫入失敗大項目錯誤。
+    public static final String DATABASE_DUPLICATE_KEY      = "20001"; // 資料重複，例如 duplicate key。
+    public static final String DATABASE_FOREIGN_KEY_FAILED = "20002"; // 關聯資料錯誤，例如 foreign key。
+    public static final String DATABASE_NOT_NULL_FAILED    = "20003"; // 資料欄位不可為 null。
+    public static final String DATABASE_CONSTRAINT_FAILED  = "20004"; // 其他資料庫 constraint 錯誤。
 
     // 30000 區間：HTTP request 相關錯誤。
-    public static final String HTTP_REQUEST_FAILED      = "30000";
-    public static final String METHOD_NOT_ALLOWED       = "30001"; // HTTP method 不支援。
-    public static final String NOT_FOUND                = "30002"; // API 路徑不存在。
+    public static final String HTTP_REQUEST_FAILED         = "30000";
+    public static final String METHOD_NOT_ALLOWED          = "30001"; // HTTP method 不支援。
+    public static final String NOT_FOUND                   = "30002"; // API 路徑不存在。
     
 
     private static final Map<String, String> ZH_TW_MESSAGES = createZhTwMessages();
 
     private static Map<String, String> createZhTwMessages() {
         Map<String, String> messages = new HashMap<>();
-        messages.put(CREATE_SUCCESS,        "新增成功");
-        messages.put(UPDATE_SUCCESS,        "修改成功");
-        messages.put(DELETE_SUCCESS,        "刪除成功");
-        messages.put(VALIDATION_FAILED,     "資料驗證失敗");
-        messages.put(BOOK_NAME_REQUIRED,    "書名必填");
-        messages.put(BOOK_PRICE_REQUIRED,   "價格必填");
-        messages.put(BOOK_PRICE_MIN,        "價格必須大於等於 1");
-        messages.put(DATABASE_WRITE_FAILED, "資料寫入失敗");
-        messages.put(HTTP_REQUEST_FAILED,   "HTTP 其他相關的錯誤");
-        messages.put(METHOD_NOT_ALLOWED,    "HTTP 方法不支援");
-        messages.put(NOT_FOUND,             "找不到 API");
+        messages.put(CREATE_SUCCESS,              "新增成功");
+        messages.put(UPDATE_SUCCESS,              "修改成功");
+        messages.put(DELETE_SUCCESS,              "刪除成功");
+        messages.put(VALIDATION_FAILED,           "資料驗證失敗");
+        messages.put(BOOK_NAME_REQUIRED,          "書名必填");
+        messages.put(BOOK_PRICE_REQUIRED,         "價格必填");
+        messages.put(BOOK_PRICE_MIN,              "價格必須大於等於 1");
+        messages.put(DATABASE_WRITE_FAILED,       "資料寫入失敗");
+        messages.put(DATABASE_DUPLICATE_KEY,      "資料重複");
+        messages.put(DATABASE_FOREIGN_KEY_FAILED, "關聯資料不存在或被限制");
+        messages.put(DATABASE_NOT_NULL_FAILED,    "資料欄位不可為空");
+        messages.put(DATABASE_CONSTRAINT_FAILED,  "資料庫限制錯誤");
+        messages.put(HTTP_REQUEST_FAILED,         "HTTP 其他相關的錯誤");
+        messages.put(METHOD_NOT_ALLOWED,          "HTTP 方法不支援");
+        messages.put(NOT_FOUND,                   "找不到 API");
         return messages;
     }
 
